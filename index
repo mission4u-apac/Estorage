@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <!-- PWA & 手機全螢幕視窗設定 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="居家管家" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#2563eb" />
+  <title>居家管家：物品定位 & 食物庫存</title>
+
+  <!-- 內嵌專屬 App 圖示（藍色圓角底＋簡約房子圖案） -->
+  <link id="app-icon-ios" rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%232563eb'/%3E%3Cpath d='M256 124L116 244v144a24 24 0 0 0 24 24h76v-96a16 16 0 0 1 16-16h48a16 16 0 0 1 16 16v96h76a24 24 0 0 0 24-24V244L256 124z' fill='%23ffffff'/%3E%3Ccircle cx='356' cy='156' r='28' fill='%23fbbf24'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%232563eb'/%3E%3Cpath d='M256 124L116 244v144a24 24 0 0 0 24 24h76v-96a16 16 0 0 1 16-16h48a16 16 0 0 1 16 16v96h76a24 24 0 0 0 24-24V244L256 124z' fill='%23ffffff'/%3E%3Ccircle cx='356' cy='156' r='28' fill='%23fbbf24'/%3E%3C/svg%3E" />
+
+  <script>
+    // 動態產生 Android / Chrome 專用的 PWA Manifest（單一檔案免另外放 manifest.json）
+    (function() {
+      const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#2563eb"/><path d="M256 124L116 244v144a24 24 0 0 0 24 24h76v-96a16 16 0 0 1 16-16h48a16 16 0 0 1 16 16v96h76a24 24 0 0 0 24-24V244L256 124z" fill="#ffffff"/><circle cx="356" cy="156" r="28" fill="#fbbf24"/></svg>`;
+      const iconUrl = 'data:image/svg+xml;base64,' + btoa(svgIcon);
+      const manifest = {
+        name: '居家管家：物品定位 & 食物庫存',
+        short_name: '居家管家',
+        start_url: '.',
+        display: 'standalone',
+        background_color: '#f6f7f9',
+        theme_color: '#2563eb',
+        icons: [
+          { src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+          { src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+        ]
+      };
+      const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+      const link = document.createElement('link');
+      link.rel = 'manifest';
+      link.href = URL.createObjectURL(blob);
+      document.head.appendChild(link);
+    })();
+  </script>
+
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --border: #e5e7eb;
+      --danger: #dc2626;
+      --danger-bg: #fef2f2;
+      --warning: #d97706;
+      --warning-bg: #fffbeb;
+      --ok: #059669;
+      --ok-bg: #ecfdf5;
+    }
+    * {
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: calc(40px + env(safe-area-inset-bottom));
+    }
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: calc(14px + env(safe-area-inset-top)) 20px 14px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .header-inner { max-width: 720px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 1.25rem; display: flex; align-items: center; gap: 8px; }
+    .container { max-width: 720px; margin: 20px auto; padding: 0 16px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; background: #e5e7eb; padding: 4px; border-radius: 10px; }
+    .tab-btn {
+      flex: 1; padding: 10px; border: none; background: transparent; border-radius: 8px;
+      font-size: 0.95rem; font-weight: 600; color: var(--muted); cursor: pointer; transition: 0.2s;
+    }
+    .tab-btn.active { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .summary-bar {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 16px;
+    }
+    .stat-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
+    }
+    .stat-card .label { font-size: 0.8rem; color: var(--muted); }
+    .stat-card .val { font-size: 1.35rem; font-weight: 700; margin-top: 2px; }
+    .stat-card.warn .val { color: var(--warning); }
+    .stat-card.danger .val { color: var(--danger); }
+    .toolbar { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+    .toolbar input, .toolbar select {
+      padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--card);
+      font-size: 0.95rem; color: var(--text);
+    }
+    .toolbar input { flex: 1; min-width: 160px; }
+    .btn {
+      padding: 10px 14px; border: none; border-radius: 8px; font-size: 0.9rem; font-weight: 600;
+      cursor: pointer; background: var(--primary); color: #fff; transition: 0.15s;
+    }
+    .btn:hover { background: var(--primary-hover); }
+    .btn-outline { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+    .btn-outline:hover { background: #f3f4f6; }
+    .btn-sm { padding: 6px 10px; font-size: 0.82rem; }
+    .btn-danger { background: var(--danger-bg); color: var(--danger); }
+    .btn-danger:hover { background: #fee2e2; }
+    .card-list { display: flex; flex-direction: column; gap: 10px; }
+    .item-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+    }
+    .item-main { flex: 1; }
+    .item-title { font-weight: 700; font-size: 1.02rem; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+      background: #eff6ff; color: var(--primary);
+    }
+    .badge.danger { background: var(--danger-bg); color: var(--danger); }
+    .badge.warn { background: var(--warning-bg); color: var(--warning); }
+    .badge.ok { background: var(--ok-bg); color: var(--ok); }
+    .item-meta { font-size: 0.88rem; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+    .item-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+    .qty-box { display: flex; align-items: center; gap: 4px; background: #f3f4f6; border-radius: 6px; padding: 2px 4px; }
+    .qty-btn { border: none; background: transparent; font-weight: 700; width: 24px; height: 24px; cursor: pointer; font-size: 1rem; color: var(--text); }
+    .qty-num { min-width: 20px; text-align: center; font-size: 0.88rem; font-weight: 600; }
+    .empty { text-align: center; color: var(--muted); padding: 36px 16px; background: var(--card); border-radius: 10px; border: 1px dashed var(--border); }
+    /* Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: none;
+      align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--card); border-radius: 12px; width: 100%; max-width: 440px; padding: 20px;
+      box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1);
+    }
+    .modal h2 { margin: 0 0 14px; font-size: 1.15rem; }
+    .form-group { margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; color: var(--text); }
+    .form-group input, .form-group select, .form-group textarea {
+      width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 16px;
+    }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    .footer-tools { margin-top: 24px; display: flex; justify-content: flex-end; gap: 8px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <h1>🏠 居家管家</h1>
+    <button class="btn" onclick="openModal()">+ 新增項目</button>
+  </div>
+</header>
+
+<div class="container">
+  <div class="tabs">
+    <button class="tab-btn active" id="tab-home" onclick="switchTab('home')">📦 居家物品定位</button>
+    <button class="tab-btn" id="tab-food" onclick="switchTab('food')">🍎 食物庫存 & 效期</button>
+  </div>
+
+  <div class="summary-bar" id="summary-bar"></div>
+
+  <div class="toolbar">
+    <input type="text" id="search-input" placeholder="搜尋物品名稱、位置或備註..." oninput="render()" />
+    <select id="filter-select" onchange="render()"></select>
+  </div>
+
+  <div class="card-list" id="card-list"></div>
+
+  <div class="footer-tools">
+    <button class="btn btn-outline btn-sm" onclick="exportData()">匯出備份</button>
+    <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+      匯入備份<input type="file" accept=".json" style="display:none" onchange="importData(event)" />
+    </label>
+  </div>
+</div>
+
+<!-- 新增 / 編輯 Modal -->
+<div class="modal-backdrop" id="modal">
+  <div class="modal">
+    <h2 id="modal-title">新增項目</h2>
+    <input type="hidden" id="edit-id" />
+    <div class="form-group">
+      <label>名稱 *</label>
+      <input type="text" id="f-name" placeholder="例如：備用電池 / 鮮奶" />
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label id="f-zone-label">所在空間</label>
+        <select id="f-zone"></select>
+      </div>
+      <div class="form-group">
+        <label>數量</label>
+        <input type="number" id="f-qty" min="0" value="1" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label id="f-loc-label">詳細位置</label>
+      <input type="text" id="f-loc" placeholder="例如：電視櫃左二抽屜 / 冰箱門架" />
+    </div>
+    <div class="form-group" id="expiry-group" style="display:none;">
+      <label>有效期限（選填）</label>
+      <input type="date" id="f-expiry" />
+    </div>
+    <div class="form-group">
+      <label>備註</label>
+      <textarea id="f-note" rows="2" placeholder="例如：規格、購買地或開封日期"></textarea>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal()">取消</button>
+      <button class="btn" onclick="saveItem()">儲存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const HOME_ZONES = ['客廳', '廚房', '主臥', '兒童房', '儲藏室', '車庫', '浴室', '其他'];
+  const FOOD_ZONES = ['冷藏', '冷凍', '常溫食品櫃', '調味料區', '零食櫃'];
+
+  const STORAGE_KEY = 'home_butler_data_v1';
+
+  const defaultData = {
+    home: [
+      { id: 'h1', name: '備用鑰匙', zone: '客廳', loc: '玄關櫃上層左盒', qty: 2, note: '大門＋信箱' },
+      { id: 'h2', name: '五金工具箱', zone: '車庫', loc: '黑色層架最下層', qty: 1, note: '含電動起子、捲尺' },
+      { id: 'h3', name: 'AA 電池 (3號)', zone: '客廳', loc: '電視櫃右側抽屜', qty: 8, note: '鹼性電池' }
+    ],
+    food: [
+      { id: 'f1', name: '鮮奶', zone: '冷藏', loc: '冰箱中層', qty: 1, expiry: offsetDate(3), note: '已開封' },
+      { id: 'f2', name: '冷凍水餃', zone: '冷凍', loc: '上層抽屜', qty: 2, expiry: offsetDate(45), note: '高麗菜豬肉' },
+      { id: 'f3', name: '雞蛋', zone: '冷藏', loc: '蛋盒', qty: 10, expiry: offsetDate(10), note: '' },
+      { id: 'f4', name: '義大利麵', zone: '常溫食品櫃', loc: '第 2 層收納籃', qty: 3, expiry: offsetDate(180), note: '500g / 包' }
+    ]
+  };
+
+  function offsetDate(days) {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return d.toISOString().split('T')[0];
+  }
+
+  let data = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || defaultData;
+  let currentTab = 'home';
+
+  function saveStorage() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  }
+
+  function switchTab(tab) {
+    currentTab = tab;
+    document.getElementById('tab-home').classList.toggle('active', tab === 'home');
+    document.getElementById('tab-food').classList.toggle('active', tab === 'food');
+    document.getElementById('search-input').value = '';
+    populateFilter();
+    render();
+  }
+
+  function populateFilter() {
+    const sel = document.getElementById('filter-select');
+    const zones = currentTab === 'home' ? HOME_ZONES : FOOD_ZONES;
+    sel.innerHTML = `<option value="all">全部${currentTab === 'home' ? '空間' : '區域'}</option>` +
+      zones.map(z => `<option value="${z}">${z}</option>`).join('');
+  }
+
+  function getExpiryStatus(dateStr) {
+    if (!dateStr) return null;
+    const today = new Date(); today.setHours(0,0,0,0);
+    const exp = new Date(dateStr + 'T00:00:00');
+    const diff = Math.round((exp - today) / (1000 * 60 * 60 * 24));
+    if (diff < 0) return { cls: 'danger', text: `已過期 ${Math.abs(diff)} 天`, diff };
+    if (diff === 0) return { cls: 'danger', text: '今天到期', diff };
+    if (diff <= 5) return { cls: 'warn', text: `剩 ${diff} 天`, diff };
+    return { cls: 'ok', text: `剩 ${diff} 天`, diff };
+  }
+
+  function renderSummary() {
+    const bar = document.getElementById('summary-bar');
+    if (currentTab === 'home') {
+      const totalItems = data.home.length;
+      const totalQty = data.home.reduce((s, i) => s + (Number(i.qty) || 0), 0);
+      const zonesUsed = new Set(data.home.map(i => i.zone)).size;
+      bar.innerHTML = `
+        <div class="stat-card"><div class="label">物品品項</div><div class="val">${totalItems}</div></div>
+        <div class="stat-card"><div class="label">總數量</div><div class="val">${totalQty}</div></div>
+        <div class="stat-card"><div class="label">已記錄空間</div><div class="val">${zonesUsed}</div></div>
+      `;
+    } else {
+      const totalItems = data.food.length;
+      let expired = 0, soon = 0;
+      data.food.forEach(i => {
+        const st = getExpiryStatus(i.expiry);
+        if (st) {
+          if (st.diff < 0) expired++;
+          else if (st.diff <= 5) soon++;
+        }
+      });
+      bar.innerHTML = `
+        <div class="stat-card"><div class="label">食物品項</div><div class="val">${totalItems}</div></div>
+        <div class="stat-card warn"><div class="label">即將到期 (≤5天)</div><div class="val">${soon}</div></div>
+        <div class="stat-card danger"><div class="label">已過期</div><div class="val">${expired}</div></div>
+      `;
+    }
+  }
+
+  function render() {
+    renderSummary();
+    const listEl = document.getElementById('card-list');
+    const q = document.getElementById('search-input').value.trim().toLowerCase();
+    const zoneFilter = document.getElementById('filter-select').value;
+
+    let items = data[currentTab].filter(i => {
+      if (zoneFilter !== 'all' && i.zone !== zoneFilter) return false;
+      if (!q) return true;
+      return [i.name, i.zone, i.loc, i.note].some(v => (v || '').toLowerCase().includes(q));
+    });
+
+    if (currentTab === 'food') {
+      items = items.slice().sort((a, b) => {
+        if (!a.expiry && !b.expiry) return 0;
+        if (!a.expiry) return 1;
+        if (!b.expiry) return -1;
+        return a.expiry.localeCompare(b.expiry);
+      });
+    }
+
+    if (items.length === 0) {
+      listEl.innerHTML = `<div class="empty">找不到符合的項目，點擊右上角「+ 新增項目」開始記錄吧！</div>`;
+      return;
+    }
+
+    listEl.innerHTML = items.map(i => {
+      const st = currentTab === 'food' ? getExpiryStatus(i.expiry) : null;
+      return `
+        <div class="item-card">
+          <div class="item-main">
+            <div class="item-title">
+              <span>${escapeHtml(i.name)}</span>
+              <span class="badge">${escapeHtml(i.zone)}</span>
+              ${st ? `<span class="badge ${st.cls}">${st.text}</span>` : ''}
+            </div>
+            <div class="item-meta">
+              📍 位置：${escapeHtml(i.loc || '未填寫')}
+              ${currentTab === 'food' && i.expiry ? ` ｜ 📅 效期：${i.expiry}` : ''}
+              ${i.note ? `<br>📝 ${escapeHtml(i.note)}` : ''}
+            </div>
+          </div>
+          <div class="item-actions">
+            <div class="qty-box">
+              <button class="qty-btn" onclick="changeQty('${i.id}', -1)">−</button>
+              <span class="qty-num">${i.qty}</span>
+              <button class="qty-btn" onclick="changeQty('${i.id}', 1)">+</button>
+            </div>
+            <button class="btn btn-outline btn-sm" onclick="editItem('${i.id}')">編輯</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteItem('${i.id}')">刪除</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function escapeHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  function changeQty(id, delta) {
+    const item = data[currentTab].find(i => i.id === id);
+    if (!item) return;
+    item.qty = Math.max(0, (Number(item.qty) || 0) + delta);
+    saveStorage();
+    render();
+  }
+
+  function deleteItem(id) {
+    if (!confirm('確定要刪除這個項目嗎？')) return;
+    data[currentTab] = data[currentTab].filter(i => i.id !== id);
+    saveStorage();
+    render();
+  }
+
+  function openModal(item = null) {
+    const isFood = currentTab === 'food';
+    document.getElementById('modal-title').textContent = item ? '編輯項目' : (isFood ? '新增食物庫存' : '新增居家物品');
+    document.getElementById('f-zone-label').textContent = isFood ? '存放區域' : '所在空間';
+    document.getElementById('f-loc-label').textContent = isFood ? '詳細位置（如：冰箱中層）' : '詳細位置（如：電視櫃左二抽屜）';
+    document.getElementById('expiry-group').style.display = isFood ? 'block' : 'none';
+
+    const zones = isFood ? FOOD_ZONES : HOME_ZONES;
+    document.getElementById('f-zone').innerHTML = zones.map(z => `<option value="${z}">${z}</option>`).join('');
+
+    document.getElementById('edit-id').value = item ? item.id : '';
+    document.getElementById('f-name').value = item ? item.name : '';
+    document.getElementById('f-zone').value = item ? item.zone : zones[0];
+    document.getElementById('f-qty').value = item ? item.qty : 1;
+    document.getElementById('f-loc').value = item ? item.loc : '';
+    document.getElementById('f-expiry').value = (item && item.expiry) ? item.expiry : '';
+    document.getElementById('f-note').value = item ? item.note : '';
+
+    document.getElementById('modal').classList.add('open');
+  }
+
+  function editItem(id) {
+    const item = data[currentTab].find(i => i.id === id);
+    if (item) openModal(item);
+  }
+
+  function closeModal() {
+    document.getElementById('modal').classList.remove('open');
+  }
+
+  function saveItem() {
+    const name = document.getElementById('f-name').value.trim();
+    if (!name) { alert('請輸入名稱'); return; }
+    const id = document.getElementById('edit-id').value;
+    const payload = {
+      id: id || (currentTab[0] + Date.now()),
+      name,
+      zone: document.getElementById('f-zone').value,
+      qty: Math.max(0, Number(document.getElementById('f-qty').value) || 0),
+      loc: document.getElementById('f-loc').value.trim(),
+      note: document.getElementById('f-note').value.trim()
+    };
+    if (currentTab === 'food') {
+      payload.expiry = document.getElementById('f-expiry').value;
+    }
+
+    if (id) {
+      const idx = data[currentTab].findIndex(i => i.id === id);
+      if (idx > -1) data[currentTab][idx] = payload;
+    } else {
+      data[currentTab].unshift(payload);
+    }
+    saveStorage();
+    closeModal();
+    render();
+  }
+
+  function exportData() {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `home-butler-backup-${offsetDate(0)}.json`;
+    a.click();
+  }
+
+  function importData(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(reader.result);
+        if (parsed.home && parsed.food) {
+          data = parsed;
+          saveStorage();
+          render();
+          alert('匯入成功！');
+        } else {
+          alert('檔案格式不正確');
+        }
+      } catch {
+        alert('無法讀取備份檔');
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  populateFilter();
+  render();
+</script>
+</body>
+</html>
